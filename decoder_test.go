@@ -71,7 +71,8 @@ func TestDecoderFlat(t *testing.T) {
   "1st test string",
   "Roberto*Maestro", "Charles",
   0, null, false,
-  1, 2.5
+  1, 2.5,
+  9223372036854775807, -9223372036854775808
 ]`
 		expected = []struct {
 			Value     interface{}
@@ -107,6 +108,14 @@ func TestDecoderFlat(t *testing.T) {
 			},
 			{
 				2.5,
+				Number,
+			},
+			{
+				int64(9223372036854775807),
+				Number,
+			},
+			{
+				int64(-9223372036854775808),
 				Number,
 			},
 		}

@@ -187,7 +187,7 @@ func (d *Decoder) any() (interface{}, ValueType, error) {
 	case '"':
 		i, err := d.string()
 		return i, String, err
-	case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+	case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-':
 		ii, err := d.number()
 		if err != nil {
 			return nil, Unknown, err
@@ -195,22 +195,6 @@ func (d *Decoder) any() (interface{}, ValueType, error) {
 		switch v := ii.(type) {
 		case int64, float64:
 			return v, Number, nil
-		default:
-			return nil, Number, d.mkError(ErrSyntax, "invalid number type")
-		}
-	case '-':
-		if c = d.next(); c < '0' && c > '9' {
-			return nil, Unknown, d.mkError(ErrSyntax, "in negative numeric literal")
-		}
-		ni, err := d.number()
-		if err != nil {
-			return nil, Unknown, err
-		}
-		switch n := ni.(type) {
-		case int64:
-			return -n, Number, nil
-		case float64:
-			return -n, Number, nil
 		default:
 			return nil, Number, d.mkError(ErrSyntax, "invalid number type")
 		}
@@ -361,6 +345,12 @@ func (d *Decoder) number() (interface{}, error) {
 		isFloat bool
 	)
 
+	// minus case
+	if c == '-' {
+		d.scratch.add(c)
+		c = d.next()
+	}
+
 	// digits first
 	switch {
 	case c == '0':
@@ -378,7 +368,7 @@ func (d *Decoder) number() (interface{}, error) {
 		d.scratch.add(c)
 
 		// first char following must be digit
-		if c = d.next(); c < '0' && c > '9' {
+		if c = d.next(); c < '0' || c > '9' {
 			return 0, d.mkError(ErrSyntax, "after decimal point in numeric literal")
 		}
 		d.scratch.add(c)
@@ -412,7 +402,7 @@ func (d *Decoder) number() (interface{}, error) {
 		}
 	}
 
-	d.back()
+	d.back() // the number has no delimiter, back.
 	if isFloat {
 		var (
 			err error
