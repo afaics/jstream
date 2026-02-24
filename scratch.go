@@ -7,6 +7,9 @@ import (
 type scratch struct {
 	data []byte
 	fill int
+
+	// watch callback
+	watchCB func([]byte, bool)
 }
 
 // reset scratch buffer
@@ -30,6 +33,10 @@ func (s *scratch) add(c byte) {
 
 	s.data[s.fill] = c
 	s.fill++
+
+	if s.watchCB != nil {
+		s.watchCB(s.data[:s.fill], false)
+	}
 }
 
 // append encoded rune to scratch buffer
@@ -40,5 +47,10 @@ func (s *scratch) addRune(r rune) int {
 
 	n := utf8.EncodeRune(s.data[s.fill:], r)
 	s.fill += n
+
+	if s.watchCB != nil {
+		s.watchCB(s.data[:s.fill], false)
+	}
+
 	return n
 }

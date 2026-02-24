@@ -79,6 +79,12 @@ type Decoder struct {
 	// follow line position to add context to errors
 	lineNo    int
 	lineStart int64
+
+	// streaming value (only for string value)
+	watchDepth int
+	watchKey   string
+	watchFound bool // set as flag. The value type is unknown yet. The storing keys causes problems in nested structures.
+	watchCB    func([]byte, bool)
 }
 
 // NewDecoder creates new Decoder to read JSON values at the provided
@@ -90,6 +96,8 @@ func NewDecoder(r io.Reader, emitDepth int) *Decoder {
 		emitDepth: emitDepth,
 		scratch:   &scratch{data: make([]byte, 1024)},
 		metaCh:    make(chan *MetaValue, 128),
+
+		watchDepth: -1,
 	}
 	if emitDepth < 0 {
 		d.emitDepth = 0
@@ -181,11 +189,24 @@ func (d *Decoder) willEmit() bool {
 // any used to decode any valid JSON value, and returns an
 // interface{} that holds the actual data
 func (d *Decoder) any() (interface{}, ValueType, error) {
+
+	// after the watch key is found, check the value type in the first decode.
+	localWatchFound := d.watchFound
+	d.watchFound = false
+
 	c := d.cur()
 
 	switch c {
 	case '"':
+		if localWatchFound {
+			d.scratch.watchCB = d.watchCB
+		}
 		i, err := d.string()
+		if localWatchFound {
+			d.watchCB(d.scratch.bytes(), true)
+		}
+		d.scratch.watchCB = nil
+
 		return i, String, err
 	case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-':
 		ii, err := d.number()
@@ -360,6 +381,11 @@ func (d *Decoder) number() (interface{}, error) {
 		for ; c >= '0' && c <= '9'; c = d.next() {
 			d.scratch.add(c)
 		}
+	default:
+		if d.scratch.fill == 1 {
+			return Unknown, d.mkError(ErrSyntax, "in negative numeric literal")
+		}
+		panic("unreachable")
 	}
 
 	// . followed by 1 or more digits
@@ -496,6 +522,10 @@ scan:
 			break
 		}
 
+		if d.depth == d.watchDepth && k == d.watchKey {
+			d.watchFound = true
+		}
+
 		// read colon before value
 		if c = d.skipSpaces(); c != ':' {
 			err = d.mkError(ErrSyntax, "after object key")
@@ -541,6 +571,7 @@ scan:
 	}
 
 out:
+	d.watchFound = false
 	d.depth--
 	return obj, err
 }
@@ -579,6 +610,10 @@ scan:
 		}
 		if k, err = d.string(); err != nil {
 			break
+		}
+
+		if d.depth == d.watchDepth && k == d.watchKey {
+			d.watchFound = true
 		}
 
 		// read colon before value
@@ -626,6 +661,7 @@ scan:
 	}
 
 out:
+	d.watchFound = false
 	d.depth--
 	return obj, err
 }
@@ -657,4 +693,17 @@ func (d *Decoder) mkError(err DecoderError, context ...string) error {
 	err.pos[1] = int(d.pos - d.lineStart)
 	err.readerErr = d.readerErr
 	return err
+}
+
+// WatchKey is used to stream the value of a key at a specific depth in real-time via a callback.
+// It can only be used with string type values.
+// The "value" in the callback represents the full value of the key, and "eos" indicates that streaming has ended.
+// The []byte value is used internally and must not be modified.
+func (d *Decoder) WatchKey(key string, depth int, cb func(value []byte, eos bool)) *Decoder {
+	if depth > 0 && key != "" && cb != nil {
+		d.watchKey = key
+		d.watchDepth = depth
+		d.watchCB = cb
+	}
+	return d
 }
