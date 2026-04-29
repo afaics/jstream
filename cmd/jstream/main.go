@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/pyr-sh/jstream"
+	"github.com/afaics/jstream"
 )
 
 var (

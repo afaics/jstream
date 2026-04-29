@@ -1,3 +1,3 @@
-module github.com/pyr-sh/jstream
+module github.com/afaics/jstream
 
-go 1.13
+go 1.26
