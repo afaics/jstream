@@ -28,20 +28,22 @@ func (f *Watcher) Watch(buf []byte, end bool) {
 	if valid || end {
 		//log.Printf("watch=%v ,len:%v, end:%v\n", string(buf), len(string(buf)), end)
 		f.runeIdx = len(buf)
-		ch := buf[f.runeIdx-1]
-		if ch == ' ' || ch == '\n' || ch == '\t' || end {
-			stringCnt := f.runeIdx - f.sendIdx
-			//words := len(strings.Fields(string(buf[sendIdx:runeIdx])))
-			if stringCnt > 31 || (end && stringCnt > 0) {
-				if f.sendCB != nil {
-					f.sendCB(string(buf[f.sendIdx:f.runeIdx]))
+		if f.runeIdx > 0 {
+			ch := buf[f.runeIdx-1]
+			if ch == ' ' || ch == '\n' || ch == '\t' || end {
+				stringCnt := f.runeIdx - f.sendIdx
+				//words := len(strings.Fields(string(buf[sendIdx:runeIdx])))
+				if stringCnt > 31 || (end && stringCnt > 0) {
+					if f.sendCB != nil {
+						f.sendCB(string(buf[f.sendIdx:f.runeIdx]))
+					}
+					f.sendIdx = f.runeIdx
 				}
-				f.sendIdx = f.runeIdx
 			}
-			if end {
-				if f.sendCB != nil {
-					f.sendCB("")
-				}
+		}
+		if end {
+			if f.sendCB != nil {
+				f.sendCB("")
 			}
 		}
 	}
